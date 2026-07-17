@@ -219,20 +219,28 @@ function hasSamples(thread: GeckoThread): boolean {
     return isSamples(thread.samples) && thread.samples.stack.length > 0;
 }
 
-function selectedThread(profile: GeckoProfile): GeckoThread {
+function sampledThreads(profile: GeckoProfile): GeckoThread[] {
+    const threads = profile.threads.filter(thread =>
+        hasSamples(thread) && resolveTables(profile.shared, thread) !== null
+    );
+
+    if (threads.length === 0) {
+        throw new Error('Gecko profile contains no sampled threads');
+    }
+
+    return threads;
+}
+
+function selectedThread(profile: GeckoProfile, threads: GeckoThread[]): GeckoThread {
     const selectedIndexes = Array.isArray(profile.meta.initialSelectedThreads)
         ? profile.meta.initialSelectedThreads
         : [];
     const selected = selectedIndexes
         .map(index => profile.threads[index])
-        .filter((thread): thread is GeckoThread => thread !== undefined && hasSamples(thread));
+        .filter((thread): thread is GeckoThread => thread !== undefined && threads.includes(thread));
     const candidates = selected.length > 0
         ? selected
-        : profile.threads.filter(hasSamples);
-
-    if (candidates.length === 0) {
-        throw new Error('Gecko profile contains no sampled threads');
-    }
+        : threads;
 
     return candidates.reduce((best, thread) =>
         thread.samples.stack.length > best.samples.stack.length ? thread : best
@@ -512,8 +520,10 @@ function convertThread(profile: GeckoProfile, thread: GeckoThread): V8CpuProfile
 }
 
 export function extractFromGeckoProfile(profile: GeckoProfile): V8CpuProfileSet {
+    const threads = sampledThreads(profile);
+
     return {
-        indexToView: 0,
-        profiles: [convertThread(profile, selectedThread(profile))]
+        indexToView: threads.indexOf(selectedThread(profile, threads)),
+        profiles: threads.map(thread => convertThread(profile, thread))
     };
 }
