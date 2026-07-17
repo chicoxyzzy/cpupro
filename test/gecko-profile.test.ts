@@ -71,6 +71,28 @@ test('converts Samply 0.13 per-thread tables into a CPU profile', () => {
     assert.equal(typeof leaf === 'number' ? null : leaf.url, '/opt/cynic/cynic-test262');
 });
 
+test('converts every sampled thread and preserves the selected thread', () => {
+    const input = fixture('samply-cynic-v49.json');
+    assert.ok(isGeckoProfile(input));
+    const emptyThread = structuredClone(input.threads[0]);
+    const workerThread = structuredClone(input.threads[0]);
+
+    emptyThread.name = 'EmptyThread';
+    emptyThread.samples.stack = [];
+    emptyThread.samples.time = [];
+    workerThread.name = 'Worker';
+    input.threads = [input.threads[0], emptyThread, workerThread];
+    input.meta.initialSelectedThreads = [2];
+
+    const result = extractFromGeckoProfile(input);
+
+    assert.deepEqual(result.profiles.map(profile => profile._name), [
+        'cynic-test262',
+        'Worker'
+    ]);
+    assert.equal(result.indexToView, 1);
+});
+
 test('converts current processed Firefox profiles and source locations', () => {
     const input = fixture('firefox-processed-v68.json');
     assert.ok(isGeckoProfile(input));
